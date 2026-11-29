@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ملاحظاتي</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #eef2f6;
+    --card: #ffffff;
+    --ink: #17212b;
+    --muted: #6b7885;
+    --line: #d5dde5;
+    --accent: #1f5fbf;
+    --danger: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11171d;
+      --card: #1a232c;
+      --ink: #e8eef4;
+      --muted: #93a1ae;
+      --line: #2b3844;
+      --accent: #6aa4ff;
+      --danger: #ff8a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+    line-height: 1.7;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 28px; margin: 8px 0 20px; }
+  form {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px;
+    display: grid;
+    gap: 10px;
+  }
+  input, textarea {
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  textarea { min-height: 96px; resize: vertical; }
+  input:focus-visible, textarea:focus-visible, button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  button {
+    font: inherit;
+    cursor: pointer;
+    border: 0;
+    border-radius: 8px;
+    padding: 10px 16px;
+  }
+  .save { background: var(--accent); color: #fff; font-weight: 600; }
+  .save:disabled { opacity: .6; cursor: default; }
+  #status { min-height: 24px; margin: 12px 0; color: var(--muted); font-size: 14px; }
+  #status.error { color: var(--danger); }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  li {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  li h2 { font-size: 18px; margin: 0 0 4px; }
+  li p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .meta { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 13px; }
+  .del { background: transparent; color: var(--danger); padding: 4px 8px; }
+  .empty { color: var(--muted); text-align: center; padding: 24px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ملاحظاتي</h1>
+
+  <form id="form">
+    <input id="title" placeholder="عنوان الملاحظة" required maxlength="120">
+    <textarea id="content" placeholder="اكتب ملاحظتك هنا"></textarea>
+    <button class="save" type="submit" id="saveBtn">حفظ الملاحظة</button>
+  </form>
+
+  <div id="status" role="status"></div>
+  <ul id="list"></ul>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.min.js"></script>
+<script>
+  // بيانات الاتصال بـ Supabase
+  const SUPABASE_URL = "https://acncbynpjtqxnelpordm.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_LIvBuDv3q-89Y_S71bZeuQ_bl7bLMbt";
+
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const form = document.getElementById("form");
+  const titleEl = document.getElementById("title");
+  const contentEl = document.getElementById("content");
+  const saveBtn = document.getElementById("saveBtn");
+  const statusEl = document.getElementById("status");
+  const listEl = document.getElementById("list");
+
+  function setStatus(text, isError) {
+    statusEl.textContent = text || "";
+    statusEl.className = isError ? "error" : "";
+  }
+
+  async function loadNotes() {
+    setStatus("جاري التحميل...");
+    const { data, error } = await db
+      .from("notes")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setStatus("تعذّر تحميل الملاحظات: " + error.message, true);
+      return;
+    }
+    setStatus("");
+    render(data);
+  }
+
+  function render(notes) {
+    listEl.innerHTML = "";
+    if (!notes.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "مفيش ملاحظات لسه. اكتب أول ملاحظة فوق.";
+      listEl.appendChild(empty);
+      return;
+    }
+    for (const n of notes) {
+      const li = document.createElement("li");
+
+      const h = document.createElement("h2");
+      h.textContent = n.title;
+
+      const p = document.createElement("p");
+      p.textContent = n.content || "";
+
+      const meta = document.createElement("div");
+      meta.className = "meta";
+
+      const date = document.createElement("span");
+      date.textContent = new Date(n.created_at).toLocaleString("ar-EG");
+
+      const del = document.createElement("button");
+      del.className = "del";
+      del.type = "button";
+      del.textContent = "حذف";
+      del.addEventListener("click", () => removeNote(n.id));
+
+      meta.append(date, del);
+      li.append(h, p, meta);
+      listEl.appendChild(li);
+    }
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    saveBtn.disabled = true;
+    setStatus("جاري الحفظ...");
+    const { error } = await db.from("notes").insert({
+      title: titleEl.value.trim(),
+      content: contentEl.value.trim()
+    });
+    saveBtn.disabled = false;
+    if (error) {
+      setStatus("تعذّر الحفظ: " + error.message, true);
+      return;
+    }
+    form.reset();
+    loadNotes();
+  });
+
+  async function removeNote(id) {
+    const { error } = await db.from("notes").delete().eq("id", id);
+    if (error) {
+      setStatus("تعذّر الحذف: " + error.message, true);
+      return;
+    }
+    loadNotes();
+  }
+
+  loadNotes();
+</script>
+</body>
+</html>
